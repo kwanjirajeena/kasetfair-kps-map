@@ -213,6 +213,20 @@ function parseCSV(text) {
     const o = {}; head.forEach((h, i) => { o[h] = r[i] ?? ""; }); return o;
   });
 }
+// Accepts http(s) image links; turns Google Drive share links into direct image links.
+function normalizeImageUrl(raw) {
+  const v = String(raw || "").trim();
+  if (!v) return "";
+  const drive = v.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);
+  if (drive) return `https://lh3.googleusercontent.com/d/${drive[1]}`;
+  try {
+    const u = new URL(v);
+    return u.protocol === "https:" || u.protocol === "http:" ? u.href : "";
+  } catch {
+    return "";
+  }
+}
+
 function rowToPin(r, i) {
   const lat = parseFloat(r.lat), lng = parseFloat(r.lng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
@@ -227,6 +241,7 @@ function rowToPin(r, i) {
     desc: String(r.note || "").trim(), items, tags,
     itemsLabel: cat === "food" ? "เมนูแนะนำ" : "สินค้า/บริการ",
     featured: /^(true|yes|y|1)$/i.test(String(r.featured || "").trim()),
+    image: normalizeImageUrl(r.image ?? r.image_url ?? r.photo),
     lat, lng, reviews: [], rating: null,
   };
 }
@@ -883,16 +898,25 @@ function SheetBody({ p, userPos, qn, searchTag, ratingOf, userReviews, draftOf, 
   const rt = ratingOf(p);
   const reviews = [...(userReviews[p.id] || []), ...(p.reviews || [])].slice(0, 3);
   const d = draftOf(p.id);
+  const [imgFailed, setImgFailed] = useState(false);
+  const showPhoto = !!p.image && !imgFailed;
   return (
     <>
       <div className="flex justify-center pb-0.5 pt-2">
         <button type="button" aria-label="ปิดรายละเอียด" onClick={onClose} className="flex h-5 w-16 items-center justify-center"><span className="h-[5px] w-11 rounded bg-gray-300" /></button>
       </div>
       <div className="kf-noscroll flex flex-col gap-3 overflow-y-auto px-4 pb-4 pt-1">
-        <div className="relative flex h-[104px] items-center justify-center gap-3 rounded-2xl"
-          style={{ backgroundColor: c.tint, backgroundImage: "repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 10px, rgba(255,255,255,0) 10px 22px)" }}>
-          <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white shadow-md" style={{ background: c.color, color: c.ink }}><Icon size={26} /></span>
-          <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-xs font-semibold text-gray-700">ภาพหน้าร้าน (ตัวอย่าง)</span>
+        <div className="relative overflow-hidden rounded-2xl">
+          {showPhoto ? (
+            <img src={p.image} alt={`ภาพร้าน ${p.name}`} className="w-full h-36 object-cover" loading="lazy"
+              referrerPolicy="no-referrer" onError={() => setImgFailed(true)} />
+          ) : (
+            <div className="flex h-[104px] items-center justify-center gap-3"
+              style={{ backgroundColor: c.tint, backgroundImage: "repeating-linear-gradient(135deg, rgba(255,255,255,0.6) 0 10px, rgba(255,255,255,0) 10px 22px)" }}>
+              <span className="flex h-14 w-14 items-center justify-center rounded-full border-[3px] border-white shadow-md" style={{ background: c.color, color: c.ink }}><Icon size={26} /></span>
+              <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-xs font-semibold text-gray-700">ภาพหน้าร้าน (ตัวอย่าง)</span>
+            </div>
+          )}
           <button type="button" aria-label="ปิด" onClick={onClose} className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-white shadow"><X size={18} /></button>
         </div>
 
